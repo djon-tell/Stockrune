@@ -1,0 +1,45 @@
+# Product Requirements Document (PRD)
+
+## Overview
+An offline-first Progressive Web App (PWA) for tracking any personal, household, hobby, or gear inventory—such as medications, consumables, tools, electronics, or emergency supplies—including quantities, expiration dates, photos, and restock reminders, with zero recurring hosting or database costs.
+
+## Goals
+- Work reliably offline (installable to mobile Home Screen via Service Worker + IndexedDB).
+- Keep data entry fast across completely different item types using one flexible data model and group templates.
+- Prevent accidental storage bloat or crashes from raw or oversized image uploads.
+- Keep data portable across devices via manual JSON backup Export/Import.
+- Maintain strict v1 scope to ship a clean, portfolio-ready build.
+
+## Navigation Layout
+Floating pill-style bottom navigation bar with a centered circular action button:
+`Home | Status | (+) | Restock | Profile`
+
+- **Home**: Search bar, group filter chips, and item list/grid.
+- **Status**: Alert center showing **Expired**, **Expiring Soon**, and **Low Stock** items (with a subtle count badge on the tab icon). Includes one-tap action to send items to `Restock`.
+- **(+) Center Button**: Opens the Add Item flow (manual entry, optional camera/barcode scan, optional photo upload).
+- **Restock**: Shopping/replenishment list linked to inventory items. Checking off an item as "Bought" prompts or auto-updates the item's stock quantity.
+- **Profile**: App settings—Light/Dark theme toggle, Backup Export/Import (JSON), storage usage info, and clear/reset data option.
+
+## Core User Flows
+1. **Add Item**: Tap `(+)` → choose or create a Group → form adapts visible fields and unit suggestions based on the group's template → optionally scan barcode (reads code offline; manual name entry fallback) or attach photo (validated & compressed client-side) → save to IndexedDB.
+2. **Group & Reminder Rules**: Each Group defines a default template (`Consumables / Perishables`, `Medication / Personal Care`, `General / Non-Perishable`) and default reminder window (e.g., notify 30 days before expiration, or when quantity ≤ threshold). Individual items inherit group rules by default, with an optional per-item override.
+3. **Monitor & Restock**: Open `Status` → review flagged items → tap **Add to Restock** → open `Restock` while shopping → tap **Mark Bought** to increment stock.
+4. **Backup & Move Devices**: Open `Profile` → tap **Export Backup** to download a JSON file (groups, items, restock list, and compressed image data) → open on another device and tap **Import Backup**.
+
+## v1 Scope (MVP — Build Now)
+- Offline-first PWA shell (Service Worker, `manifest.json`, `navigator.storage.persist()`)
+- Floating pill bottom navigation bar + responsive mobile-first layout
+- CRUD for Items and Groups with 3 built-in templates (`Consumables / Perishables`, `Medication / Personal Care`, `General / Non-Perishable`)
+- Per-group reminder defaults + per-item overrides
+- Client-side safe image pipeline (MIME allowlist, size limit, canvas resize to WebP)
+- In-app `Status` alert logic + `Restock` queue connected to item quantities
+- Camera barcode scanning (reads UPC/EAN string offline; manual product info entry)
+- Dark/Light theme persistence in `Profile`
+- Manual Export/Import backup file (JSON)
+
+## Out of Scope for v1 (Phase 2 — Do Not Build Yet)
+- Cloud database, user authentication, or real-time multi-device sync
+- Background push notifications when the app is closed
+- External barcode product-name lookup APIs (e.g., Open Food Facts / OpenFDA)
+- Custom user-defined template builders
+- Multi-user sharing
