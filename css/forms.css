@@ -1,0 +1,228 @@
+/* Buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.button:active {
+  background: var(--color-surface-muted);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.button--small {
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+}
+
+.button--primary,
+.button--primary:active {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.button--primary:active {
+  background: var(--color-primary-strong);
+}
+
+.button--danger,
+.button--danger:active {
+  border-color: transparent;
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+}
+
+/* Fields */
+.item-form,
+.form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.form-fields:empty {
+  display: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+/* Keeps inputs aligned when one label wraps to two lines. */
+.field-row .field label {
+  flex-grow: 1;
+}
+
+.field-row .field:has(.field__error:not(:empty)) label {
+  flex-grow: 0;
+}
+
+.field label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.field input,
+.field select,
+.search {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  /* At least 16px, or iOS zooms in on focus. */
+  font: inherit;
+}
+
+.field input::placeholder,
+.search::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.field__error {
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+}
+
+.field__error:empty,
+.field__hint:empty {
+  display: none;
+}
+
+.field__hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.field-row + .field__hint {
+  margin-top: var(--space-2);
+}
+
+.form-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--space-3);
+}
+
+.inline-panel {
+  padding: var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+}
+
+.more-options summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-2)) 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.more-options summary::after {
+  content: '+';
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lg);
+}
+
+.more-options[open] summary::after {
+  content: '−';
+}
+
+.more-options[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+/* Unit suggestions */
+.chip {
+  flex-shrink: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip--small {
+  min-width: 44px;
+  padding: var(--space-1) var(--space-3);
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Dialog */
+.dialog {
+  width: calc(100% - 2 * var(--space-4));
+  max-width: 400px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-nav);
+}
+
+.dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+.dialog__body {
+  padding: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.dialog__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}

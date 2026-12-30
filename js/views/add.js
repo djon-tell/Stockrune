@@ -1,12 +1,20 @@
+import { createItemForm } from '../components/itemForm.js';
+
 export const title = 'Add item';
 
-export function render(container) {
+export async function render(container, { navigate, setLeaveGuard }) {
   container.innerHTML = `
     <header class="page-header">
       <h1>Add item</h1>
     </header>
-    <section class="card placeholder">
-      <p>The Add Item flow will live here.</p>
-      <p class="muted">Manual entry, barcode scanning and photo upload arrive in a later milestone.</p>
-    </section>`;
+    <div data-form></div>`;
+
+  const form = await createItemForm({
+    container: container.querySelector('[data-form]'),
+    onSaved: () => navigate('/home'),
+    onCancel: () => {
+      location.hash = '/home';
+    },
+  });
+  setLeaveGuard(form.isDirty);
 }

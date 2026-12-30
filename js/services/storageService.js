@@ -103,6 +103,37 @@ async function run(storeName, mode, operation) {
   });
 }
 
+/**
+ * Runs `work(stores)` in one transaction spanning several stores. Resolves
+ * after commit; any failed request or thrown error rolls everything back.
+ */
+async function runAtomic(storeNames, work) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeNames, 'readwrite');
+    let workError = null;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(workError ?? tx.error ?? new Error('Transaction was aborted.'));
+    try {
+      work(Object.fromEntries(storeNames.map((name) => [name, tx.objectStore(name)])));
+    } catch (err) {
+      workError = err;
+      tx.abort();
+    }
+  });
+}
+
+/** Calls `visit(cursor)` for every record in `index` matching `key`. */
+function eachMatch(index, key, visit) {
+  const request = index.openCursor(IDBKeyRange.only(key));
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) return;
+    visit(cursor);
+    cursor.continue();
+  };
+}
+
 const getAll = (storeName) => run(storeName, 'readonly', (s) => s.getAll());
 const getOne = (storeName, key) =>
   run(storeName, 'readonly', (s) => s.get(key)).then((r) => r ?? null);
@@ -130,10 +161,27 @@ export function newId(prefix) {
 export const getAllItems = () => getAll(STORE.items);
 export const getItem = (id) => getOne(STORE.items, id);
 
+/** Saves an item. A `groupId` that is empty or no longer exists is stored as `null`. */
 export async function saveItem(item) {
   assertRecord(item, 'Item');
-  const record = { ...item, id: item.id ?? newId('itm'), updatedAt: nowIso() };
-  return putOne(STORE.items, record);
+  const record = {
+    ...item,
+    id: item.id ?? newId('itm'),
+    groupId: item.groupId || null,
+    updatedAt: nowIso(),
+  };
+  await runAtomic([STORE.items, STORE.groups], ({ items, groups }) => {
+    if (record.groupId === null) {
+      items.put(record);
+      return;
+    }
+    const lookup = groups.get(record.groupId);
+    lookup.onsuccess = () => {
+      if (!lookup.result) record.groupId = null;
+      items.put(record);
+    };
+  });
+  return record;
 }
 
 // Note: cascading cleanup (e.g. linked restock entries) is handled in a later milestone.
@@ -144,6 +192,7 @@ export const deleteItem = (id) => deleteOne(STORE.items, id);
 /* ------------------------------------------------------------------ */
 
 export const getAllGroups = () => getAll(STORE.groups);
+export const getGroup = (id) => getOne(STORE.groups, id);
 
 export async function saveGroup(group) {
   assertRecord(group, 'Group');
@@ -155,7 +204,42 @@ export async function saveGroup(group) {
   return putOne(STORE.groups, record);
 }
 
-export const deleteGroup = (id) => deleteOne(STORE.groups, id);
+/**
+ * Deletes a group in a single all-or-nothing transaction.
+ * - Default: its items become ungrouped, keeping the reminder values they inherited.
+ * - `deleteItems: true`: its items and their restock entries are deleted too.
+ */
+export async function deleteGroup(id, { deleteItems = false } = {}) {
+  await runAtomic([STORE.items, STORE.groups, STORE.restock], ({ items, groups, restock }) => {
+    const itemsInGroup = items.index('groupId');
+
+    if (deleteItems) {
+      eachMatch(itemsInGroup, id, (cursor) => {
+        eachMatch(restock.index('itemId'), cursor.primaryKey, (entry) => entry.delete());
+        cursor.delete();
+      });
+      groups.delete(id);
+      return;
+    }
+
+    const lookup = groups.get(id);
+    lookup.onsuccess = () => {
+      const group = lookup.result;
+      eachMatch(itemsInGroup, id, (cursor) => {
+        const item = cursor.value;
+        cursor.update({
+          ...item,
+          groupId: null,
+          lowStockThreshold: item.lowStockThreshold ?? group?.defaultLowStockThreshold ?? null,
+          expirationReminderDays:
+            item.expirationReminderDays ?? group?.defaultExpirationReminderDays ?? null,
+          updatedAt: nowIso(),
+        });
+      });
+      groups.delete(id);
+    };
+  });
+}
 
 /* ------------------------------------------------------------------ */
 /* Restock                                                             */

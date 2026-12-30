@@ -3,6 +3,9 @@ import { initTheme } from './theme.js';
 import { renderBottomNav, setActiveTab } from './components/bottomNav.js';
 import { startRouter } from './router.js';
 
+/** Screens without their own tab highlight the one they belong to. */
+const PARENT_TAB = { '/edit': '/home', '/groups': '/home' };
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const register = () =>
@@ -27,7 +30,7 @@ async function boot() {
   await initTheme();
 
   renderBottomNav(nav);
-  startRouter({ container: view, onChange: (path) => setActiveTab(nav, path) });
+  startRouter({ container: view, onChange: (path) => setActiveTab(nav, PARENT_TAB[path] ?? path) });
 
   requestPersistence();
   registerServiceWorker();
