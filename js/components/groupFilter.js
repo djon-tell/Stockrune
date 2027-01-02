@@ -1,7 +1,7 @@
 import { escapeHtml } from '../utils.js';
+import { createPopover } from './popover.js';
 
 const ALL_LABEL = 'All groups';
-const PANEL_MARGIN = 12;
 
 /**
  * Multi-select group filter: a button that opens a popover with a search box
@@ -34,7 +34,6 @@ export function createGroupFilter({ container, selected, onChange }) {
 
   /** `{ id, label }` for every group, plus `id: null` for ungrouped items. */
   let options = [];
-  let closePanel = null;
 
   /** Shows the current selection on the button and checkboxes. */
   function refresh() {
@@ -78,51 +77,16 @@ export function createGroupFilter({ container, selected, onChange }) {
     refresh();
   }
 
-  function open() {
-    const listeners = new AbortController();
-    const { signal } = listeners;
-    closePanel = () => {
-      listeners.abort();
-      closePanel = null;
-      panel.hidden = true;
-      trigger.setAttribute('aria-expanded', 'false');
-    };
+  createPopover({
+    container,
+    trigger,
+    panel,
+    onOpen() {
+      search.value = '';
+      searchOptions();
+    },
+  });
 
-    search.value = '';
-    searchOptions();
-    panel.hidden = false;
-    trigger.setAttribute('aria-expanded', 'true');
-    // Long lists scroll inside the panel instead of running under the floating nav.
-    const navTop = document.getElementById('bottom-nav').getBoundingClientRect().top;
-    const space = navTop - panel.getBoundingClientRect().top - PANEL_MARGIN;
-    panel.style.setProperty('--panel-space', `${Math.round(space)}px`);
-
-    const closeIfOutside = ({ target }) => {
-      if (!container.contains(target)) closePanel?.();
-    };
-    document.addEventListener('pointerdown', closeIfOutside, { signal });
-    document.addEventListener(
-      'focusin',
-      (event) => {
-        // Pressing a checkbox row first focuses the surrounding <main>; that isn't leaving.
-        if (!event.target.contains(container)) closeIfOutside(event);
-      },
-      { signal }
-    );
-    window.addEventListener('hashchange', () => closePanel?.(), { signal });
-    document.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        closePanel?.();
-        trigger.focus();
-      },
-      { signal }
-    );
-  }
-
-  trigger.addEventListener('click', () => (closePanel ? closePanel() : open()));
   search.addEventListener('input', searchOptions);
   allButton.addEventListener('click', () => {
     selected.clear();

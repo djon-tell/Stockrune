@@ -6,6 +6,8 @@
  * without rewriting components.
  */
 
+import { addQuantities } from '../utils.js';
+
 const DB_NAME = 'stockrune';
 const DB_VERSION = 1;
 
@@ -147,6 +149,21 @@ function assertRecord(record, label) {
   }
 }
 
+function assertAmount(value, label) {
+  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${label} must be more than 0.`);
+}
+
+const inventoryListeners = new Set();
+
+/** Calls `listener` after every committed change to items or groups in this tab. */
+export function onInventoryChange(listener) {
+  inventoryListeners.add(listener);
+}
+
+function notifyInventoryChange() {
+  for (const listener of inventoryListeners) listener();
+}
+
 const nowIso = () => new Date().toISOString();
 
 /** Generates a prefixed ID, e.g. `itm_6f1c…`. Requires a secure context. */
@@ -181,11 +198,22 @@ export async function saveItem(item) {
       items.put(record);
     };
   });
+  notifyInventoryChange();
   return record;
 }
 
-// Note: cascading cleanup (e.g. linked restock entries) is handled in a later milestone.
-export const deleteItem = (id) => deleteOne(STORE.items, id);
+/** Deletes items and their restock entries in one all-or-nothing transaction. */
+export async function deleteItems(ids) {
+  await runAtomic([STORE.items, STORE.restock], ({ items, restock }) => {
+    for (const id of ids) {
+      items.delete(id);
+      eachMatch(restock.index('itemId'), id, (entry) => entry.delete());
+    }
+  });
+  notifyInventoryChange();
+}
+
+export const deleteItem = (id) => deleteItems([id]);
 
 /* ------------------------------------------------------------------ */
 /* Groups                                                              */
@@ -201,7 +229,9 @@ export async function saveGroup(group) {
     id: group.id ?? newId('grp'),
     createdAt: group.createdAt ?? nowIso(),
   };
-  return putOne(STORE.groups, record);
+  await putOne(STORE.groups, record);
+  notifyInventoryChange();
+  return record;
 }
 
 /**
@@ -239,6 +269,7 @@ export async function deleteGroup(id, { deleteItems = false } = {}) {
       groups.delete(id);
     };
   });
+  notifyInventoryChange();
 }
 
 /* ------------------------------------------------------------------ */
@@ -247,15 +278,66 @@ export async function deleteGroup(id, { deleteItems = false } = {}) {
 
 export const getRestockList = () => getAll(STORE.restock);
 
+/**
+ * Adds `{ itemId, targetQuantity }` to the list, or updates an entry by `id`.
+ * Resolves to the stored entry, or `null` if the item (or the entry being
+ * updated) no longer exists. An item is listed once: adding it again returns
+ * the existing entry unchanged.
+ */
 export async function saveRestockEntry(entry) {
   assertRecord(entry, 'Restock entry');
-  const record = {
-    checked: false,
-    ...entry,
-    id: entry.id ?? newId('rst'),
-    addedAt: entry.addedAt ?? nowIso(),
-  };
-  return putOne(STORE.restock, record);
+  assertAmount(entry.targetQuantity, 'Target quantity');
+  let saved = null;
+  await runAtomic([STORE.items, STORE.restock], ({ items, restock }) => {
+    if (entry.id) {
+      const current = restock.get(entry.id);
+      current.onsuccess = () => {
+        if (!current.result) return;
+        saved = { ...current.result, ...entry };
+        restock.put(saved);
+      };
+      return;
+    }
+    const item = items.get(entry.itemId);
+    item.onsuccess = () => {
+      if (!item.result) return;
+      const existing = restock.index('itemId').get(entry.itemId);
+      existing.onsuccess = () => {
+        saved = existing.result ?? { checked: false, ...entry, id: newId('rst'), addedAt: nowIso() };
+        if (!existing.result) restock.put(saved);
+      };
+    };
+  });
+  return saved;
+}
+
+/**
+ * Adds `boughtQuantity` to the item's current stock and removes the entry, in
+ * one transaction. Resolves to the updated item, or `null` if the entry or its
+ * item is already gone (so repeating it can't add the stock twice).
+ */
+export async function markBought(entryId, boughtQuantity) {
+  assertAmount(boughtQuantity, 'Bought quantity');
+  let updated = null;
+  await runAtomic([STORE.items, STORE.restock], ({ items, restock }) => {
+    const entry = restock.get(entryId);
+    entry.onsuccess = () => {
+      if (!entry.result) return;
+      restock.delete(entryId);
+      const item = items.get(entry.result.itemId);
+      item.onsuccess = () => {
+        if (!item.result) return;
+        updated = {
+          ...item.result,
+          quantity: addQuantities(item.result.quantity, boughtQuantity),
+          updatedAt: nowIso(),
+        };
+        items.put(updated);
+      };
+    };
+  });
+  if (updated) notifyInventoryChange();
+  return updated;
 }
 
 export const removeRestockEntry = (id) => deleteOne(STORE.restock, id);

@@ -77,6 +77,10 @@ export async function render(container) {
           value: pluralize(count, 'item'),
           pills: [getTemplate(group).label],
           href: `#/?group=${encodeURIComponent(group.id)}`,
+          menu: [
+            { action: 'edit', label: 'Edit' },
+            { action: 'delete', label: 'Delete' },
+          ],
         })
       )
       .join('');

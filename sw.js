@@ -6,7 +6,7 @@
  */
 
 const CACHE_PREFIX = 'stockrune-';
-const CACHE_VERSION = `${CACHE_PREFIX}v2`;
+const CACHE_VERSION = `${CACHE_PREFIX}v4`;
 
 const PRECACHE = [
   '/',
@@ -18,16 +18,22 @@ const PRECACHE = [
   '/css/forms.css',
   '/css/inventory.css',
   '/js/app.js',
+  '/js/alerts.js',
   '/js/router.js',
   '/js/theme.js',
   '/js/templates.js',
   '/js/utils.js',
   '/js/components/bottomNav.js',
   '/js/components/confirmDialog.js',
+  '/js/components/datePicker.js',
   '/js/components/groupFilter.js',
   '/js/components/groupForm.js',
+  '/js/components/groupSelect.js',
   '/js/components/inventoryCard.js',
   '/js/components/itemForm.js',
+  '/js/components/itemPicker.js',
+  '/js/components/longPress.js',
+  '/js/components/popover.js',
   '/js/services/storageService.js',
   '/js/views/home.js',
   '/js/views/status.js',

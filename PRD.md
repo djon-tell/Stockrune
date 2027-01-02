@@ -14,7 +14,7 @@ An offline-first Progressive Web App (PWA) for tracking any personal, household,
 Floating pill-style bottom navigation bar with a centered circular action button:
 `Home | Status | (+) | Restock | Profile`
 
-- **Home**: Search bar, searchable multi-select group filter dropdown (including "Ungrouped" when ungrouped items exist), and a list of compact item cards: name, quantity and a ⋯ menu (Edit / Delete) on top; group, expiration date and saved details as muted pills underneath.
+- **Home**: Search bar, searchable multi-select group filter dropdown (including "Ungrouped" when ungrouped items exist), and a list of compact item cards: name and quantity on top; group, expiration date and saved details as muted pills underneath. Tapping a card opens Edit, which also has **Delete item**. A long press starts selecting several items to delete at once.
   - **Manage groups** (Home header) opens the **Groups** screen: an A–Z list of matching compact cards. Tapping a card opens Home filtered to that group.
 - **Status**: Alert center showing **Expired**, **Expiring Soon**, and **Low Stock** items (with a subtle count badge on the tab icon). Includes one-tap action to send items to `Restock`.
 - **(+) Center Button**: Opens the Add Item flow (manual entry, optional camera/barcode scan, optional photo upload).

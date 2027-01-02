@@ -1,37 +1,57 @@
 import { escapeHtml } from '../utils.js';
 
+function pillMarkup(pill) {
+  const { text, tone } = typeof pill === 'object' ? pill : { text: pill };
+  return `<li class="pill ${tone ? `pill--${tone}` : ''}">${escapeHtml(text)}</li>`;
+}
+
 /**
- * Compact card shared by Home and Groups: name, value and a ⋯ menu on top,
- * details as pills underneath. With `href`, the whole card is a link.
+ * Compact card shared by every list: name, value and an optional ⋯ menu on
+ * top, details as pills underneath.
  *
- * `editHref` makes Edit a link; otherwise it is a button with `data-edit`.
+ * - `href` makes the whole card a link.
+ * - `isSelected` (true or false) makes the whole card a toggle instead.
+ * - `pills`: text, or `{ text, tone: 'danger' | 'warning' | 'primary' }`.
+ * - `menu`: `[{ action: 'edit' | 'delete', label }]`. The buttons carry the id
+ *   in `data-edit` or `data-delete`.
+ * - `footer`: trusted HTML for an action under the pills. Escape user text in it.
  */
-export function cardMarkup({ id, name, value, pills, href = '', editHref = '' }) {
+export function cardMarkup({ id, name, value, pills, href = '', isSelected = null, menu = [], footer = '' }) {
   const safeId = escapeHtml(id);
   const safeName = escapeHtml(name);
-  const editAttributes = `class="card-menu__action" aria-label="Edit ${safeName}"`;
-  return `
-    <li class="card item-card ${href ? 'item-card--link' : ''}">
-      <div class="item-card__header">
-        <h2 class="item-card__name">${href ? `<a href="${escapeHtml(href)}">${safeName}</a>` : safeName}</h2>
-        <p class="item-card__value">${escapeHtml(value)}</p>
+  const isSelectable = isSelected !== null;
+
+  let heading = safeName;
+  if (isSelectable) {
+    heading = `<button type="button" class="item-card__select" data-select="${safeId}" aria-pressed="${isSelected}"><span
+      class="filter__check" aria-hidden="true"></span><span>${safeName}</span></button>`;
+  } else if (href) heading = `<a href="${escapeHtml(href)}">${safeName}</a>`;
+
+  const menuMarkup = `
         <div class="card-menu">
           <button type="button" class="card-menu__toggle" data-menu="${safeId}" aria-expanded="false"
             aria-label="Actions for ${safeName}"><span aria-hidden="true">⋯</span></button>
           <div class="card-menu__panel" hidden>
-            ${
-              editHref
-                ? `<a ${editAttributes} href="${escapeHtml(editHref)}">Edit</a>`
-                : `<button type="button" ${editAttributes} data-edit="${safeId}">Edit</button>`
-            }
-            <button type="button" class="card-menu__action card-menu__action--danger"
-              data-delete="${safeId}" aria-label="Delete ${safeName}">Delete</button>
+            ${menu
+              .map(
+                ({ action, label }) => `
+            <button type="button" class="card-menu__action ${action === 'delete' ? 'card-menu__action--danger' : ''}"
+              data-${action}="${safeId}" aria-label="${label} ${safeName}">${label}</button>`
+              )
+              .join('')}
           </div>
-        </div>
+        </div>`;
+  return `
+    <li class="card item-card ${href || isSelectable ? 'item-card--link' : ''}" data-card="${safeId}">
+      <div class="item-card__header">
+        <h2 class="item-card__name">${heading}</h2>
+        <p class="item-card__value">${escapeHtml(value)}</p>
+        ${menu.length > 0 ? menuMarkup : ''}
       </div>
       <ul class="pills">
-        ${pills.map((text) => `<li class="pill">${escapeHtml(text)}</li>`).join('')}
+        ${pills.map(pillMarkup).join('')}
       </ul>
+      ${footer ? `<div class="item-card__footer">${footer}</div>` : ''}
     </li>`;
 }
 

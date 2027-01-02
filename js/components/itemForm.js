@@ -15,7 +15,9 @@ import {
   renderUnitSuggestions,
   setFieldError,
 } from '../utils.js';
+import { createDatePicker } from './datePicker.js';
 import { createGroupForm } from './groupForm.js';
+import { createGroupSelect } from './groupSelect.js';
 
 const NEW_GROUP = '__new__';
 const META = 'meta:';
@@ -48,8 +50,8 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
           <p class="field__error" id="item-name-error"></p>
         </div>
         <div class="field">
-          <label for="item-group">Group</label>
-          <select id="item-group"></select>
+          <span class="field__label" id="item-group-label">Group</span>
+          <div class="popover-anchor" data-group-select></div>
         </div>
         <div class="inline-panel" data-group-panel hidden></div>
         <div class="field-row">
@@ -93,10 +95,8 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
         <summary>More options</summary>
         <div class="form-fields" data-more>
           <div class="field" data-detail="expirationDate">
-            <label for="item-expiration">Expiration date</label>
-            <input id="item-expiration" type="date" max="9999-12-31"
-              aria-describedby="item-expiration-error" value="${escapeHtml(item?.expirationDate)}">
-            <p class="field__error" id="item-expiration-error"></p>
+            <span class="field__label" id="item-expiration-label">Expiration date</span>
+            <div class="popover-anchor" data-expiration></div>
           </div>
           ${metadataKeys.map(metadataField).join('')}
         </div>
@@ -111,15 +111,28 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
 
   const $ = (selector) => container.querySelector(selector);
   const nameInput = $('#item-name');
-  const groupSelect = $('#item-group');
   const groupPanel = $('[data-group-panel]');
   const quantityInput = $('#item-quantity');
   const unitInput = $('#item-unit');
   const lowInput = $('#item-low');
   const daysInput = $('#item-days');
-  const expirationInput = $('#item-expiration');
   const saveButton = $('[data-save]');
   const message = $('[data-message]');
+
+  createDatePicker({
+    container: $('[data-expiration]'),
+    id: 'item-expiration',
+    labelId: 'item-expiration-label',
+    value: item?.expirationDate,
+  });
+  const expirationInput = $('[data-expiration] input');
+
+  const groupSelect = createGroupSelect({
+    container: $('[data-group-select]'),
+    id: 'item-group',
+    labelId: 'item-group-label',
+    onSelect: (value) => (value === NEW_GROUP ? openGroupPanel() : selectGroup(value)),
+  });
 
   /** Optional fields that move between the main section and "More options". */
   const details = [...container.querySelectorAll('[data-detail]')].map((element) => {
@@ -136,13 +149,12 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
   const suggestedUnit = (group) => group?.defaultUnit || getTemplate(group).units[0];
 
   function renderGroupOptions() {
-    const option = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
-    groupSelect.innerHTML = [
-      option('', 'None / Ungrouped'),
-      ...[...groups].sort(compareNames).map((group) => option(group.id, group.name)),
-      option(NEW_GROUP, '+ New group…'),
-    ].join('');
-    groupSelect.value = groupId;
+    groupSelect.setOptions([
+      { value: '', label: 'None / Ungrouped' },
+      ...[...groups].sort(compareNames).map(({ id, name }) => ({ value: id, label: name })),
+      { value: NEW_GROUP, label: '+ New group…', isAction: true },
+    ]);
+    groupSelect.setValue(groupId);
   }
 
   /** Arranges fields, unit suggestions and placeholders for the selected group. */
@@ -174,7 +186,7 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
   function selectGroup(nextId) {
     const previousUnit = suggestedUnit(currentGroup());
     groupId = nextId;
-    groupSelect.value = nextId;
+    groupSelect.setValue(nextId);
     // A new item follows the group's unit until the user picks their own.
     if (!item && unitInput.value.trim() === previousUnit) unitInput.value = suggestedUnit(currentGroup());
     applyGroup();
@@ -184,14 +196,13 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
     groupForm = null;
     groupPanel.hidden = true;
     groupPanel.replaceChildren();
-    groupSelect.disabled = false;
+    groupSelect.setDisabled(false);
     message.textContent = '';
     groupSelect.focus();
   }
 
   function openGroupPanel() {
-    groupSelect.value = groupId;
-    groupSelect.disabled = true;
+    groupSelect.setDisabled(true);
     groupPanel.hidden = false;
     groupForm = createGroupForm({
       container: groupPanel,
@@ -214,7 +225,7 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
       groupId: groupId || null,
       quantity: readNumber(quantityInput),
       unit: unitInput.value.trim(),
-      expirationDate: expirationInput.validity.badInput ? NaN : expirationInput.value || null,
+      expirationDate: expirationInput.value || null,
       lowStockThreshold: readNumber(lowInput),
       expirationReminderDays: readNumber(daysInput),
     };
@@ -232,12 +243,6 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
       [nameInput, values.name ? '' : 'Enter a name.'],
       [quantityInput, isAmount(values.quantity) ? '' : 'Enter 0 or more.'],
       [unitInput, values.unit ? '' : 'Enter a unit.'],
-      [
-        expirationInput,
-        values.expirationDate === null || /^\d{4}-\d{2}-\d{2}$/.test(values.expirationDate)
-          ? ''
-          : 'Enter a full, valid date.',
-      ],
       [
         lowInput,
         values.lowStockThreshold === null || isAmount(values.lowStockThreshold) ? '' : 'Enter 0 or more.',
@@ -301,10 +306,6 @@ export async function createItemForm({ container, item = null, onSaved, onCancel
     }
   }
 
-  groupSelect.addEventListener('change', () => {
-    if (groupSelect.value === NEW_GROUP) openGroupPanel();
-    else selectGroup(groupSelect.value);
-  });
   $('form').addEventListener('submit', submit);
   $('[data-cancel]').addEventListener('click', () => onCancel());
 

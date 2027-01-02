@@ -1,9 +1,10 @@
-import { deleteItem, getAllGroups, getAllItems } from '../services/storageService.js';
+import { deleteItems, getAllGroups, getAllItems } from '../services/storageService.js';
 import { findItemGroup, indexGroups, metadataEntries, metadataLabel } from '../templates.js';
-import { compareNames, formatDate, pluralize } from '../utils.js';
-import { confirmDialog } from '../components/confirmDialog.js';
+import { compareNames, formatDate, formatQuantity, pluralize } from '../utils.js';
+import { confirmDeleteItems } from '../components/confirmDialog.js';
 import { createGroupFilter } from '../components/groupFilter.js';
-import { cardMarkup, enableCardMenus } from '../components/inventoryCard.js';
+import { cardMarkup } from '../components/inventoryCard.js';
+import { enableLongPress } from '../components/longPress.js';
 
 export const title = 'Home';
 
@@ -12,10 +13,8 @@ let query = '';
 /** Group ids to show, with `null` for ungrouped items. Empty shows everything. */
 const selectedGroups = new Set();
 
-const formatQuantity = (item) =>
-  `${Number(item.quantity ?? 0).toLocaleString(undefined, { maximumFractionDigits: 6 })} ${item.unit ?? ''}`.trim();
-
-function itemCard({ item, group, metadata }) {
+/** `isSelected` is `null` outside selection mode, where the card opens Edit. */
+function itemCard({ item, group, metadata }, isSelected) {
   return cardMarkup({
     id: item.id,
     name: item.name,
@@ -25,7 +24,8 @@ function itemCard({ item, group, metadata }) {
       ...(item.expirationDate ? [`Expires ${formatDate(item.expirationDate)}`] : []),
       ...metadata.map(([key, value]) => `${metadataLabel(key)}: ${value}`),
     ],
-    editHref: `#/edit?id=${encodeURIComponent(item.id)}`,
+    href: `#/edit?id=${encodeURIComponent(item.id)}`,
+    isSelected,
   });
 }
 
@@ -53,8 +53,12 @@ export async function render(container, { params, replaceUrl }) {
       <p class="muted" data-count role="status" tabindex="-1"></p>
     </div>
     <p class="form-message" data-message role="alert"></p>
-    <ul class="item-list" data-list></ul>
-    <section class="card empty-state" data-empty></section>`;
+    <ul class="item-list item-list--pressable" data-list></ul>
+    <section class="card empty-state" data-empty></section>
+    <div class="selection-bar" role="group" aria-label="Selected items" data-bar hidden>
+      <button type="button" class="button button--small" data-cancel>Cancel</button>
+      <button type="button" class="button button--small button--danger" data-delete></button>
+    </div>`;
 
   const $ = (selector) => container.querySelector(selector);
   const search = $('#home-search');
@@ -62,9 +66,38 @@ export async function render(container, { params, replaceUrl }) {
   const list = $('[data-list]');
   const empty = $('[data-empty]');
   const message = $('[data-message]');
+  const deleteButton = $('[data-delete]');
+
+  let isSelecting = false;
+  /** Ids picked in selection mode. Only ever holds items that are on screen. */
+  const picked = new Set();
 
   /** Items with their resolved group, sorted by name. */
   let entries = [];
+
+  /** Updates everything around the cards that depends on the selection. */
+  function showSelection() {
+    const shown = pluralize(list.childElementCount, 'item');
+    count.textContent = isSelecting ? `${shown} · ${picked.size} selected` : shown;
+    $('[data-bar]').hidden = !isSelecting;
+    deleteButton.textContent = `Delete (${picked.size})`;
+    deleteButton.disabled = picked.size === 0;
+  }
+
+  function setSelecting(next, firstId = null) {
+    isSelecting = next;
+    picked.clear();
+    if (firstId) picked.add(firstId);
+    message.textContent = '';
+    showList();
+  }
+
+  // Changes the card in place, so it keeps keyboard focus.
+  function togglePicked(id) {
+    if (!picked.delete(id)) picked.add(id);
+    list.querySelector(`[data-select="${CSS.escape(id)}"]`).setAttribute('aria-pressed', String(picked.has(id)));
+    showSelection();
+  }
 
   function showList() {
     const needle = query.trim().toLowerCase();
@@ -73,9 +106,14 @@ export async function render(container, { params, replaceUrl }) {
         (selectedGroups.size === 0 || selectedGroups.has(group?.id ?? null)) &&
         searchText.includes(needle)
     );
-    list.innerHTML = visible.map(itemCard).join('');
+    // Never delete something that a search or filter has hidden.
+    const visibleIds = new Set(visible.map(({ item }) => item.id));
+    for (const id of [...picked]) if (!visibleIds.has(id)) picked.delete(id);
+    list.innerHTML = visible
+      .map((entry) => itemCard(entry, isSelecting ? picked.has(entry.item.id) : null))
+      .join('');
     list.hidden = visible.length === 0;
-    count.textContent = pluralize(visible.length, 'item');
+    showSelection();
     empty.hidden = visible.length > 0;
     if (visible.length > 0) return;
     empty.innerHTML =
@@ -115,26 +153,22 @@ export async function render(container, { params, replaceUrl }) {
     showList();
   }
 
-  async function confirmDelete(id) {
-    const entry = entries.find(({ item }) => item.id === id);
-    if (!entry) return;
-    const choice = await confirmDialog({
-      title: `Delete "${entry.item.name}"?`,
-      message: "This can't be undone.",
-      actions: [
-        { value: 'cancel', label: 'Cancel', autofocus: true },
-        { value: 'delete', label: 'Delete', variant: 'danger' },
-      ],
-    });
-    if (choice !== 'delete') return;
+  async function confirmDelete() {
+    const ids = [...picked];
+    const names = entries.filter(({ item }) => picked.has(item.id)).map(({ item }) => item.name);
+    if (names.length === 0) return;
+    if (!(await confirmDeleteItems(names))) return;
     message.textContent = '';
+    deleteButton.disabled = true;
     try {
-      await deleteItem(id);
+      await deleteItems(ids);
+      setSelecting(false);
       await load();
       count.focus();
     } catch (err) {
-      console.error('[home] Could not delete item', err);
-      message.textContent = 'The item could not be deleted. Please try again.';
+      console.error('[home] Could not delete items', err);
+      message.textContent = 'The items could not be deleted. Please try again.';
+      showSelection();
     }
   }
 
@@ -143,10 +177,23 @@ export async function render(container, { params, replaceUrl }) {
     query = search.value;
     showList();
   });
-  enableCardMenus(list);
+  enableLongPress(list, '[data-card]', ({ dataset }) => {
+    if (isSelecting) togglePicked(dataset.card);
+    else setSelecting(true, dataset.card);
+  });
   list.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-delete]');
-    if (button) confirmDelete(button.dataset.delete);
+    const button = event.target.closest('[data-select]');
+    if (button) togglePicked(button.dataset.select);
+  });
+  const cancelSelection = () => {
+    setSelecting(false);
+    count.focus({ preventScroll: true });
+  };
+  $('[data-cancel]').addEventListener('click', cancelSelection);
+  deleteButton.addEventListener('click', confirmDelete);
+  container.addEventListener('keydown', (event) => {
+    // With the group filter open, Escape closes that first.
+    if (event.key === 'Escape' && isSelecting && !$('.filter__panel:not([hidden])')) cancelSelection();
   });
   empty.addEventListener('click', (event) => {
     if (!event.target.closest('[data-clear]')) return;

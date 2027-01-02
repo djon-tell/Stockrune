@@ -50,7 +50,7 @@ export function setActiveTab(navEl, path) {
   }
 }
 
-/** Shows an alert count on the Status tab (hidden when 0). Wired up in a later milestone. */
+/** Shows an alert count on the Status tab (hidden when 0). */
 export function setStatusBadge(navEl, count) {
   const badge = navEl.querySelector('[data-badge]');
   const link = badge?.closest('a');

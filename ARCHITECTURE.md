@@ -11,9 +11,10 @@
 
 All reads and writes go through a single module (`storageService.js`) rather than calling IndexedDB directly from UI components:
 
-- `getAllItems()`, `getItem(id)`, `saveItem(item)`, `deleteItem(id)`
+- `getAllItems()`, `getItem(id)`, `saveItem(item)`, `deleteItem(id)`, `deleteItems(ids)`
 - `getAllGroups()`, `getGroup(id)`, `saveGroup(group)`, `deleteGroup(id, { deleteItems = false })`
-- `getRestockList()`, `saveRestockEntry(entry)`, `removeRestockEntry(id)`
+- `getRestockList()`, `saveRestockEntry(entry)`, `removeRestockEntry(id)`, `markBought(entryId, boughtQuantity)`
+- `onInventoryChange(listener)`: called after item or group writes commit (keeps the Status badge current)
 - `getSettings()`, `saveSettings(settings)`
 - `exportData()`, `importData(payload)`
 
@@ -73,7 +74,7 @@ _Rules_:
 
 - **Ungrouped items**: `groupId` may be `null`. A `groupId` whose group no longer exists is also treated as ungrouped, and `saveItem()` resets it to `null`. Ungrouped items use the `general` template.
 - **Reminders**: `lowStockThreshold` and `expirationReminderDays` each resolve as item value → Group default → app fallback (1 and 30). Only `null` inherits; `0` is a real value.
-- **Expiration**: if `expirationDate` is `null`, the item is treated as non-perishable.
+- **Expiration**: if `expirationDate` is `null`, the item is treated as non-perishable. Otherwise it is expired from that local calendar date onward (`today >= expirationDate`).
 - **Metadata**: `dosage` and `location` are shared keys, available on every item regardless of template. A metadata field with a saved value is always shown.
 - **Finding ungrouped items**: IndexedDB leaves `null` keys out of indexes, so filter `getAllItems()` instead of using the `groupId` index.
 
@@ -89,6 +90,14 @@ _Rules_:
 }
 ```
 
+_Rules_:
+
+- **One entry per item**: `saveRestockEntry({ itemId, targetQuantity })` returns the existing entry unchanged if the item is already listed, and `null` if the item no longer exists. Passing an `id` updates that entry instead, or returns `null` if it is gone. The check and the write share one transaction.
+- **Amounts** must be finite and above 0; `saveRestockEntry()` and `markBought()` reject anything else. Decimals are allowed.
+- **`targetQuantity`** is the amount to buy, not the stock level to reach. The suggestion is the smallest whole amount that clears the low-stock alert, at least 1.
+- **Mark Bought** adds the bought amount to the item's stored quantity and deletes the entry in one transaction. Apart from `updatedAt`, nothing else on the item changes, including its expiration date. `markBought()` returns the updated item, or `null` if the entry or item is already gone, so repeating it can't add stock twice. Bought entries are deleted rather than ticked off, so `checked` is always `false` for now.
+- **Deleting items**: `deleteItems(ids)` deletes the items and their restock entries in one all-or-nothing transaction. `deleteItem(id)` is the same for one item.
+
 ### Settings
 
 ```json
@@ -103,7 +112,10 @@ _Rules_:
 - **Routes** (hash-based): `#/home`, `#/status`, `#/add`, `#/edit?id=<itemId>`, `#/groups`, `#/restock`, `#/profile`. `#/?group=<groupId>` opens Home with only that group selected, then the address becomes `#/home`.
 - **Views** export `title` and `render(container, { params, navigate, setLeaveGuard, replaceUrl })`. `setLeaveGuard(isDirty)` makes the router ask "Discard changes?" before leaving a view with unsaved changes.
 - **Group filter** (`groupFilter.js`): the selection is a set of group ids, with `null` for ungrouped items. An empty set shows everything. It is kept in memory only.
-- **Cards** (`inventoryCard.js`): Home and Groups share one compact card with a ⋯ menu.
+- **Cards** (`inventoryCard.js`): Home, Groups, Status and Restock share one compact card. On Home, Status and Groups the whole card is a link; Groups and Restock add a ⋯ menu, and Status and Restock a footer button.
+- **Selection mode** (Home): a long press (`longPress.js`) turns cards into toggles for deleting several items at once. Items hidden by a search or filter are dropped from the selection. Single items can also be deleted from Edit; both use `confirmDeleteItems()` (`confirmDialog.js`).
+- **Dropdowns** (`popover.js`): open/close behaviour shared by the group filter, the form's group selector (`groupSelect.js`) and the calendar (`datePicker.js`), which outputs a local `YYYY-MM-DD` string.
+- **Alerts** (`alerts.js`): Status and its badge both use `findAlerts()`, which returns one entry per item, most urgent first.
 - **Group lookup**: always resolve an item's group with `findItemGroup()` and its reminders with `resolveRules()` (`templates.js`), so missing groups are handled the same way everywhere.
 
 ## Client-Side Image Pipeline (Safety & Storage)

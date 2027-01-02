@@ -1,4 +1,5 @@
-import { getItem } from '../services/storageService.js';
+import { deleteItem, getItem } from '../services/storageService.js';
+import { confirmDeleteItems } from '../components/confirmDialog.js';
 import { createItemForm } from '../components/itemForm.js';
 
 export const title = 'Edit item';
@@ -8,7 +9,11 @@ export async function render(container, { params, navigate, setLeaveGuard }) {
     <header class="page-header">
       <h1>Edit item</h1>
     </header>
-    <div data-form></div>`;
+    <div data-form></div>
+    <section class="delete-section" data-delete-section hidden>
+      <button type="button" class="button button--danger-outline" data-delete>Delete item</button>
+      <p class="form-message" data-delete-message role="alert"></p>
+    </section>`;
 
   const id = params.get('id');
   const item = id ? await getItem(id) : null;
@@ -32,4 +37,22 @@ export async function render(container, { params, navigate, setLeaveGuard }) {
     },
   });
   setLeaveGuard(form.isDirty);
+
+  const deleteButton = container.querySelector('[data-delete]');
+  const message = container.querySelector('[data-delete-message]');
+  container.querySelector('[data-delete-section]').hidden = false;
+  deleteButton.addEventListener('click', async () => {
+    message.textContent = '';
+    if (!(await confirmDeleteItems([item.name]))) return;
+    deleteButton.disabled = true;
+    try {
+      await deleteItem(item.id);
+      // Skips "Discard changes?": there is nothing left to save them to.
+      navigate('/home');
+    } catch (err) {
+      console.error('[items] Could not delete item', err);
+      message.textContent = 'The item could not be deleted. Please try again.';
+      deleteButton.disabled = false;
+    }
+  });
 }

@@ -150,6 +150,10 @@
   cursor: pointer;
 }
 
+.filter__check--radio {
+  border-radius: 50%;
+}
+
 .filter__check:focus-visible {
   outline: none;
 }
@@ -223,18 +227,60 @@
   text-decoration: none;
 }
 
-.item-card--link .item-card__name a::after {
+.item-card__select {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.item-card:has(> .item-card__header .item-card__select[aria-pressed='true']) {
+  border-color: var(--color-primary);
+}
+
+/* A held link must not open the phone's own menu or start selecting text. */
+.item-list--pressable .item-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .item-card--link {
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .item-card--link:hover {
+    border-color: var(--color-text-muted);
+    background: color-mix(in srgb, var(--color-surface) 60%, var(--color-surface-muted));
+  }
+
+  .item-card--link:has([aria-pressed='true']):hover {
+    border-color: var(--color-primary);
+  }
+}
+
+.item-card--link .item-card__name :is(a, button)::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: var(--radius-lg);
 }
 
-.item-card--link .item-card__name a:focus-visible {
+.item-card--link .item-card__name :is(a, button):focus-visible {
   outline: none;
 }
 
-.item-card--link .item-card__name a:focus-visible::after {
+.item-card--link .item-card__name :is(a, button):focus-visible::after {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -335,6 +381,129 @@
   color: var(--color-text-muted);
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+.pill--danger,
+.pill--warning,
+.pill--primary {
+  padding-block: 1px;
+  border: 1px solid var(--pill-tone);
+  color: var(--color-text);
+}
+
+.pill--danger::before,
+.pill--warning::before,
+.pill--primary::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+  border-radius: 50%;
+  background: var(--pill-tone);
+}
+
+.pill--danger {
+  --pill-tone: var(--color-danger);
+}
+
+.pill--warning {
+  --pill-tone: var(--color-warning);
+}
+
+.pill--primary {
+  --pill-tone: var(--color-primary);
+}
+
+.item-card__footer {
+  display: flex;
+  margin: var(--space-3) var(--space-2) 0 0;
+}
+
+.item-card__footer .button {
+  flex: 1;
+}
+
+/* Above the link that covers the card. */
+.item-card--link .item-card__footer .button {
+  position: relative;
+  z-index: 1;
+}
+
+/* Cards without a menu keep the same header height and right edge. */
+.item-card__header:not(:has(.card-menu)) {
+  min-height: 44px;
+  padding-right: var(--space-2);
+}
+
+/* Selection mode: takes the place of the floating nav. */
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--nav-offset) + env(safe-area-inset-bottom));
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(100% - 2 * var(--space-4));
+  max-width: var(--nav-max-width);
+  height: var(--nav-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--nav-bg);
+  box-shadow: var(--shadow-nav);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transform: translateX(-50%);
+}
+
+.selection-bar .button {
+  border-radius: var(--radius-pill);
+}
+
+body:has(.selection-bar:not([hidden])) .bottom-nav {
+  visibility: hidden;
+}
+
+/* Restock */
+.notice,
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.notice {
+  overflow-wrap: anywhere;
+}
+
+.picker__options {
+  max-height: min(320px, 40dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.picker__option {
+  justify-content: space-between;
+}
+
+.picker__option:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.picker__note {
+  flex-shrink: 0;
+  max-width: 50%;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: right;
+}
+
+.picker .muted:empty {
+  display: none;
 }
 
 .empty-state {
